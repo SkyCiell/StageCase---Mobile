@@ -53,6 +53,19 @@ export function showAlert(title, message) {
   }
 }
 
+export function confirmAction(title, message, onConfirm, confirmLabel = 'Confirm') {
+  if (Platform.OS === 'web') {
+    if (window.confirm(message || title)) {
+      onConfirm();
+    }
+  } else {
+    Alert.alert(title, message, [
+      { text: 'Cancel', style: 'cancel' },
+      { text: confirmLabel, style: 'destructive', onPress: onConfirm },
+    ]);
+  }
+}
+
 export async function openExternalUrl(url) {
   if (!url) return false;
   if (Platform.OS === 'web') {

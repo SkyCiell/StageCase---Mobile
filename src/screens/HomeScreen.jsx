@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
   ActivityIndicator, RefreshControl, Image,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import { concertService } from '../services/concertService';
+import { notificationService } from '../services/notificationService';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../utils/theme';
 import { ARTIST_COVERS } from '../utils/covers';
@@ -23,6 +25,19 @@ export default function HomeScreen({ navigation }) {
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [fetchError, setFetchError] = useState(null);
+  const [unreadCount, setUnreadCount] = useState(0);
+
+  const fetchUnreadNotifications = useCallback(async () => {
+    try {
+      const res = await notificationService.getNotifications();
+      const list = res.data?.data || res.data || [];
+      if (Array.isArray(list)) {
+        setUnreadCount(list.filter(n => !n.is_read).length);
+      }
+    } catch {
+      // Ignore badge error when offline
+    }
+  }, []);
 
   const fetchConcerts = async () => {
     try {
@@ -41,6 +56,12 @@ export default function HomeScreen({ navigation }) {
 
   useEffect(() => { fetchConcerts(); }, []);
 
+  useFocusEffect(
+    useCallback(() => {
+      fetchUnreadNotifications();
+    }, [fetchUnreadNotifications])
+  );
+
   const initials = user?.name
     ? user.name.split(' ').map(w => w[0]).join('').slice(0, 2).toUpperCase()
     : 'SC';
@@ -56,13 +77,34 @@ export default function HomeScreen({ navigation }) {
           <Text style={styles.brandTitle}>STAGECASE</Text>
           <Text style={styles.brandSubtitle}>EVERY STAGE BEGINS HERE</Text>
         </View>
-        <TouchableOpacity
-          style={styles.avatarBtn}
-          onPress={() => navigation.navigate('Profile')}
-          activeOpacity={0.8}
-        >
-          <Text style={styles.avatarText}>{initials}</Text>
-        </TouchableOpacity>
+        <View style={styles.navRightRow}>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => navigation.navigate('Favorites')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.iconBtnText}>♥</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.iconBtn}
+            onPress={() => navigation.navigate('Notifications')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.iconBtnText}>🔔</Text>
+            {unreadCount > 0 && (
+              <View style={styles.badgeDot}>
+                <Text style={styles.badgeText}>{unreadCount > 9 ? '9+' : unreadCount}</Text>
+              </View>
+            )}
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={styles.avatarBtn}
+            onPress={() => navigation.navigate('Profile')}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.avatarText}>{initials}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       <ScrollView
@@ -232,6 +274,43 @@ const styles = StyleSheet.create({
     borderColor: COLORS.gold,
     alignItems: 'center',
     justifyContent: 'center',
+  },
+  navRightRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  iconBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 18,
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+    position: 'relative',
+  },
+  iconBtnText: {
+    color: COLORS.gold,
+    fontSize: 15,
+  },
+  badgeDot: {
+    position: 'absolute',
+    top: -3,
+    right: -3,
+    minWidth: 16,
+    height: 16,
+    borderRadius: 8,
+    backgroundColor: COLORS.error,
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 3,
+  },
+  badgeText: {
+    color: COLORS.white,
+    fontSize: 9,
+    fontWeight: '900',
   },
   avatarText: {
     color: COLORS.ivory,

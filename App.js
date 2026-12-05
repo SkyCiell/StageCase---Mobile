@@ -10,6 +10,9 @@ import OnboardingScreen from './src/screens/OnboardingScreen';
 import LoginScreen from './src/screens/auth/LoginScreen';
 import RegisterScreen from './src/screens/auth/RegisterScreen';
 import ConcertDetailScreen from './src/screens/ConcertDetailScreen';
+import FavoritesScreen from './src/screens/FavoritesScreen';
+import NotificationsScreen from './src/screens/NotificationsScreen';
+import AdminConcertsScreen from './src/screens/AdminConcertsScreen';
 import MainTabs from './src/navigation/MainTabs';
 
 const Stack = createNativeStackNavigator();
@@ -47,6 +50,21 @@ function AppNavigator() {
           <Stack.Screen
             name="ConcertDetail"
             component={ConcertDetailScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="Favorites"
+            component={FavoritesScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="Notifications"
+            component={NotificationsScreen}
+            options={{ animation: 'slide_from_right' }}
+          />
+          <Stack.Screen
+            name="AdminConcerts"
+            component={AdminConcertsScreen}
             options={{ animation: 'slide_from_right' }}
           />
         </>

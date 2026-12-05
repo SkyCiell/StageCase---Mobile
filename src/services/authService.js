@@ -9,4 +9,10 @@ export const authService = {
 
   getMe: () =>
     api.get('/auth/me'),
+
+  forgotPassword: (email) =>
+    api.post('/auth/forgot-password', { email }),
+
+  resetPassword: (data) =>
+    api.post('/auth/reset-password', data),
 };

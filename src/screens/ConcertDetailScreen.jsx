@@ -6,6 +6,7 @@ import {
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { concertService } from '../services/concertService';
 import { bookingService } from '../services/bookingService';
+import { favoriteService } from '../services/favoriteService';
 import { COLORS, getBandColor } from '../utils/theme';
 import { getConcertPoster } from '../utils/covers';
 import { formatCurrency, formatDateFull, showAlert, openExternalUrl } from '../utils/format';
@@ -21,6 +22,8 @@ export default function ConcertDetailScreen({ route, navigation }) {
   const [submitting, setSubmitting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
   const [quantity, setQuantity] = useState(1);
+  const [isFavorited, setIsFavorited] = useState(false);
+  const [togglingFav, setTogglingFav] = useState(false);
 
   useEffect(() => {
     fetchConcertDetail();
@@ -39,6 +42,7 @@ export default function ConcertDetailScreen({ route, navigation }) {
         data = Array.isArray(list) ? list.find(c => String(c.id) === String(targetId)) : null;
       }
       setConcert(data);
+      setIsFavorited(Boolean(data?.isFavorited));
 
       const categories =
         (data?.ticketCategories?.length ? data.ticketCategories : data?.ticket_categories) || [];
@@ -50,6 +54,20 @@ export default function ConcertDetailScreen({ route, navigation }) {
       setFetchError(error.response?.data?.message || error.message || 'Unable to load concert details.');
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleToggleFavorite = async () => {
+    if (!concert?.id || togglingFav) return;
+    setTogglingFav(true);
+    try {
+      const res = await favoriteService.toggleFavorite(concert.id);
+      const nextFav = res.data?.data?.favorited;
+      setIsFavorited(typeof nextFav === 'boolean' ? nextFav : !isFavorited);
+    } catch (err) {
+      showAlert('Favorite', err.response?.data?.message || err.message || 'Failed to update favorite.');
+    } finally {
+      setTogglingFav(false);
     }
   };
 
@@ -191,7 +209,15 @@ export default function ConcertDetailScreen({ route, navigation }) {
           <Text style={styles.navBackText}>←</Text>
         </TouchableOpacity>
         <Text style={styles.navTitle} numberOfLines={1}>{concert.title}</Text>
-        <View style={{ width: 40 }} />
+        <TouchableOpacity
+          style={[styles.navBackBtn, isFavorited && styles.favBtnActive]}
+          onPress={handleToggleFavorite}
+          disabled={togglingFav}
+        >
+          <Text style={[styles.navFavText, isFavorited && { color: COLORS.error }]}>
+            {isFavorited ? '♥' : '♡'}
+          </Text>
+        </TouchableOpacity>
       </View>
 
       <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
@@ -382,6 +408,15 @@ const styles = StyleSheet.create({
   navBackText: {
     color: COLORS.ivory,
     fontSize: 18,
+    fontWeight: '800',
+  },
+  favBtnActive: {
+    borderColor: COLORS.error,
+    backgroundColor: 'rgba(248, 81, 73, 0.12)',
+  },
+  navFavText: {
+    color: COLORS.ivory,
+    fontSize: 17,
     fontWeight: '800',
   },
   navTitle: {
