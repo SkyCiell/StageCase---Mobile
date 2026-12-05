@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, ScrollView, TouchableOpacity, StyleSheet,
-  SafeAreaView, ActivityIndicator, RefreshControl, StatusBar, Image,
+  ActivityIndicator, RefreshControl, Image,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { concertService } from '../services/concertService';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../utils/theme';
@@ -19,18 +20,19 @@ const ARTIST_PIS = [
 export default function HomeScreen({ navigation }) {
   const { user } = useAuth();
   const [concerts, setConcerts] = useState([]);
-  const [featuredConcerts, setFeaturedConcerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
 
   const fetchConcerts = async () => {
     try {
+      setFetchError(null);
       const res = await concertService.getConcerts({ limit: 12 });
       const list = res.data?.data || res.data || [];
       setConcerts(list);
-      setFeaturedConcerts(list.filter(c => c.is_featured));
     } catch (e) {
       console.log('fetch concerts error', e);
+      setFetchError(e.response?.data?.message || e.message || 'Unable to connect to server.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -46,9 +48,8 @@ export default function HomeScreen({ navigation }) {
   const firstName = user?.name?.split(' ')[0] || 'Fan';
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" backgroundColor={COLORS.background} />
-      
+    <SafeAreaView style={styles.container} edges={['top']}>
+
       {/* ── Navbar ── */}
       <View style={styles.navHeader}>
         <View style={styles.brandContainer}>
@@ -136,7 +137,7 @@ export default function HomeScreen({ navigation }) {
             <TouchableOpacity
               key={artist.name}
               style={styles.artistChip}
-              onPress={() => navigation.navigate('Concerts', { search: artist.name })}
+              onPress={() => navigation.navigate('Concerts', { category: artist.name })}
               activeOpacity={0.8}
             >
               <Image source={{ uri: artist.cover }} style={styles.artistAvatar} />
@@ -158,6 +159,17 @@ export default function HomeScreen({ navigation }) {
 
         {loading ? (
           <ActivityIndicator color={COLORS.primary} size="large" style={styles.loader} />
+        ) : fetchError ? (
+          <View style={styles.emptyCard}>
+            <Text style={styles.emptyText}>{fetchError}</Text>
+            <TouchableOpacity
+              style={styles.retryBtn}
+              onPress={() => { setLoading(true); fetchConcerts(); }}
+              activeOpacity={0.8}
+            >
+              <Text style={styles.retryBtnText}>Retry</Text>
+            </TouchableOpacity>
+          </View>
         ) : concerts.length === 0 ? (
           <View style={styles.emptyCard}>
             <Text style={styles.emptyText}>No upcoming concerts available.</Text>
@@ -379,5 +391,20 @@ const styles = StyleSheet.create({
   emptyText: {
     color: COLORS.textMuted,
     fontSize: 13,
+    textAlign: 'center',
+  },
+  retryBtn: {
+    marginTop: 12,
+    paddingHorizontal: 18,
+    paddingVertical: 8,
+    borderRadius: 10,
+    backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+  },
+  retryBtnText: {
+    color: COLORS.ivory,
+    fontSize: 12,
+    fontWeight: '700',
   },
 });

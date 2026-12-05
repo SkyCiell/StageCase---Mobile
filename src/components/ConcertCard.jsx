@@ -2,35 +2,18 @@ import React from 'react';
 import { View, Text, Image, TouchableOpacity, StyleSheet } from 'react-native';
 import { COLORS, getBandColor } from '../utils/theme';
 import { getConcertPoster } from '../utils/covers';
-
-function formatDate(dateStr) {
-  if (!dateStr) return { day: '—', month: 'TBA' };
-  const d = new Date(dateStr);
-  return {
-    day: d.getDate(),
-    month: d.toLocaleString('en-US', { month: 'short' }).toUpperCase(),
-  };
-}
-
-function formatCurrency(amount) {
-  if (!amount) return 'IDR 350.000';
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
+import { formatCurrency, formatDateBadge } from '../utils/format';
 
 export default function ConcertCard({ concert, onPress }) {
   if (!concert) return null;
 
   const posterUri = getConcertPoster(concert);
   const bandColor = getBandColor(concert.artist_name);
-  const { day, month } = formatDate(concert.date);
+  const { day, month } = formatDateBadge(concert.date);
 
   const minPrice = concert.ticketCategories?.length
     ? Math.min(...concert.ticketCategories.map(c => Number(c.price)))
-    : concert.min_price || 350000;
+    : concert.min_price ?? 350000;
 
   return (
     <TouchableOpacity

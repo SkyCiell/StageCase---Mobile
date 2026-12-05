@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useState } from 'react';
 import { authService } from '../services/authService';
+import { setUnauthorizedHandler } from '../services/api';
 import { saveToken, getToken, removeToken } from '../utils/storage';
 
 const AuthContext = createContext(null);
@@ -8,6 +9,13 @@ export function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [isLoading, setIsLoading] = useState(true);
 
+  useEffect(() => {
+    setUnauthorizedHandler(() => {
+      setUser(null);
+    });
+    return () => setUnauthorizedHandler(null);
+  }, []);
+
   // On mount: restore session from token
   useEffect(() => {
     (async () => {
@@ -15,7 +23,7 @@ export function AuthProvider({ children }) {
         const token = await getToken();
         if (token) {
           const res = await authService.getMe();
-          setUser(res.data.data);
+          setUser(res.data?.data || null);
         }
       } catch {
         await removeToken();

@@ -5,10 +5,12 @@ import { COLORS } from '../utils/theme';
 export default function SplashScreen({ navigation }) {
   useEffect(() => {
     const timer = setTimeout(() => {
-      navigation.replace('Onboarding');
+      if (navigation?.replace) {
+        navigation.replace('Onboarding');
+      }
     }, 2000);
     return () => clearTimeout(timer);
-  }, []);
+  }, [navigation]);
 
   return (
     <View style={styles.container}>

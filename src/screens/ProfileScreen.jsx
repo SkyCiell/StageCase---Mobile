@@ -1,7 +1,9 @@
 import React from 'react';
-import { View, Text, StyleSheet, SafeAreaView, TouchableOpacity, Alert, ScrollView, Platform } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Alert, ScrollView, Platform } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../context/AuthContext';
 import { COLORS } from '../utils/theme';
+import { showAlert } from '../utils/format';
 
 export default function ProfileScreen({ navigation }) {
   const { user, logout } = useAuth();
@@ -33,7 +35,7 @@ export default function ProfileScreen({ navigation }) {
     : 'SC';
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
         <Text style={styles.title}>Fan Profile</Text>
@@ -62,7 +64,7 @@ export default function ProfileScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.menuItem}
-            onPress={() => Alert.alert('Profile Info', `Full Name: ${user?.name || 'Not specified'}`)}
+            onPress={() => showAlert('Profile Info', `Full Name: ${user?.name || 'Not specified'}`)}
             activeOpacity={0.8}
           >
             <Text style={styles.menuIcon}>👤</Text>
@@ -74,7 +76,7 @@ export default function ProfileScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.menuItem}
-            onPress={() => Alert.alert('Profile Info', `Email: ${user?.email || 'Not specified'}`)}
+            onPress={() => showAlert('Profile Info', `Email: ${user?.email || 'Not specified'}`)}
             activeOpacity={0.8}
           >
             <Text style={styles.menuIcon}>✉️</Text>
@@ -86,7 +88,7 @@ export default function ProfileScreen({ navigation }) {
 
           <TouchableOpacity
             style={styles.menuItem}
-            onPress={() => Alert.alert('Profile Info', `Phone: ${user?.phone || 'Not linked'}`)}
+            onPress={() => showAlert('Profile Info', `Phone: ${user?.phone || 'Not linked'}`)}
             activeOpacity={0.8}
           >
             <Text style={styles.menuIcon}>📱</Text>

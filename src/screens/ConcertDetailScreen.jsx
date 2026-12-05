@@ -1,32 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, ScrollView, TouchableOpacity,
-  ActivityIndicator, SafeAreaView, Image, StatusBar, Alert, Platform,
+  ActivityIndicator, Image, Alert, Platform,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { concertService } from '../services/concertService';
 import { bookingService } from '../services/bookingService';
 import { COLORS, getBandColor } from '../utils/theme';
 import { getConcertPoster } from '../utils/covers';
-
-function formatCurrency(amount) {
-  if (!amount) return 'IDR 0';
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function formatDateFull(dateStr) {
-  if (!dateStr) return 'Date TBA';
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', {
-    weekday: 'long',
-    day: 'numeric',
-    month: 'long',
-    year: 'numeric',
-  });
-}
+import { formatCurrency, formatDateFull, showAlert, openExternalUrl } from '../utils/format';
 
 export default function ConcertDetailScreen({ route, navigation }) {
   const { concertId, slug, id } = route.params || {};
@@ -35,71 +17,119 @@ export default function ConcertDetailScreen({ route, navigation }) {
 
   const [concert, setConcert] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [fetchError, setFetchError] = useState(null);
   const [submitting, setSubmitting] = useState(false);
   const [selectedCategory, setSelectedCategory] = useState(null);
+  const [quantity, setQuantity] = useState(1);
 
   useEffect(() => {
     fetchConcertDetail();
-  }, []);
+  }, [targetSlug, targetId]);
 
   const fetchConcertDetail = async () => {
     try {
-      let res;
+      setFetchError(null);
+      let data = null;
       if (targetSlug) {
-        res = await concertService.getConcertBySlug(targetSlug);
+        const res = await concertService.getConcertBySlug(targetSlug);
+        data = res?.data?.data || res?.data || null;
       } else if (targetId) {
-        res = await concertService.getConcerts({ id: targetId });
+        const res = await concertService.getConcerts({ limit: 50 });
+        const list = res?.data?.data || res?.data || [];
+        data = Array.isArray(list) ? list.find(c => String(c.id) === String(targetId)) : null;
       }
-      const data = res?.data?.data || res?.data;
       setConcert(data);
-      const categories = data?.ticketCategories || data?.ticket_categories || [
-        { id: 1, name: 'VIP FRONT', price: 750000, description: 'Front stage area + Merch' },
-        { id: 2, name: 'REGULAR TIER 1', price: 350000, description: 'General admission standing' },
-      ];
-      if (categories.length > 0) {
-        setSelectedCategory(categories[0]);
-      }
+
+      const categories =
+        (data?.ticketCategories?.length ? data.ticketCategories : data?.ticket_categories) || [];
+      const firstAvailable = categories.find(c => (c.available ?? 1) > 0) || categories[0] || null;
+      setSelectedCategory(firstAvailable);
+      setQuantity(1);
     } catch (error) {
       console.error('Error fetching concert detail:', error);
+      setFetchError(error.response?.data?.message || error.message || 'Unable to load concert details.');
     } finally {
       setLoading(false);
     }
   };
 
+  const proceedToPayment = async (bookingId) => {
+    if (!bookingId) {
+      navigation.navigate('Main', { screen: 'MyTickets' });
+      return;
+    }
+    try {
+      const payRes = await bookingService.createGatewayPayment(bookingId);
+      const redirectUrl = payRes.data?.data?.snap_redirect_url;
+      if (redirectUrl) {
+        await openExternalUrl(redirectUrl);
+      } else {
+        showAlert('Payment', 'Payment link unavailable. Complete payment from My Passes.');
+      }
+    } catch (payErr) {
+      const payMsg =
+        payErr.response?.data?.message ||
+        payErr.message ||
+        'Gagal membuka payment gateway. Silakan lanjutkan dari menu Passes.';
+      showAlert('Payment Gateway', payMsg);
+    } finally {
+      navigation.navigate('Main', { screen: 'MyTickets' });
+    }
+  };
+
+  const handleSelectCategory = (cat) => {
+    if (cat.available !== undefined && cat.available <= 0) return;
+    setSelectedCategory(cat);
+    const maxQty = Math.min(10, cat.available ?? 10);
+    setQuantity(prev => Math.min(Math.max(1, prev), Math.max(1, maxQty)));
+  };
+
   const handleCreateBooking = async () => {
-    if (!selectedCategory?.id && !selectedCategory?.ticket_category_id) {
-      const msg = 'Silakan pilih kategori tiket terlebih dahulu.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Kategori Tiket', msg);
+    const categoryId = selectedCategory?.id || selectedCategory?.ticket_category_id;
+    if (!categoryId) {
+      showAlert('Kategori Tiket', 'Kategori tiket belum tersedia untuk konser ini.');
       return;
     }
 
-    const categoryId = selectedCategory.id || selectedCategory.ticket_category_id;
     setSubmitting(true);
     try {
-      await bookingService.createBooking({
+      const res = await bookingService.createBooking({
         concert_id: concert.id,
         items: [
           {
             ticket_category_id: categoryId,
-            quantity: 1,
+            quantity,
           },
         ],
       });
 
-      const successMsg = `Pemesanan tiket ${selectedCategory.name || 'Konsep'} Berhasil! E-Ticket QR Code telah dibuat.`;
+      const booking = res.data?.data;
+      const bookingCode = booking?.booking_code || '';
+      const promptMsg = `Booking ${bookingCode ? `(${bookingCode}) ` : ''}untuk ${quantity}x ${selectedCategory.name} berhasil dibuat dan menunggu pembayaran. Lanjutkan bayar via Midtrans sekarang?`;
+
       if (Platform.OS === 'web') {
-        window.alert(successMsg);
-        navigation.navigate('Main', { screen: 'MyTickets' });
+        const payNow = window.confirm(promptMsg);
+        if (payNow) {
+          await proceedToPayment(booking?.id);
+        } else {
+          navigation.navigate('Main', { screen: 'MyTickets' });
+        }
       } else {
-        Alert.alert('Sukses 🎉', successMsg, [
-          { text: 'Lihat Tiket Saya', onPress: () => navigation.navigate('Main', { screen: 'MyTickets' }) }
+        Alert.alert('Booking Dibuat 🎉', promptMsg, [
+          {
+            text: 'Bayar Nanti',
+            style: 'cancel',
+            onPress: () => navigation.navigate('Main', { screen: 'MyTickets' }),
+          },
+          {
+            text: 'Bayar Sekarang',
+            onPress: () => proceedToPayment(booking?.id),
+          },
         ]);
       }
     } catch (err) {
       const errorMsg = err.response?.data?.message || err.message || 'Gagal membuat pesanan tiket.';
-      if (Platform.OS === 'web') window.alert(`Gagal Beli Tiket: ${errorMsg}`);
-      else Alert.alert('Gagal Beli Tiket', errorMsg);
+      showAlert('Gagal Beli Tiket', errorMsg);
     } finally {
       setSubmitting(false);
     }
@@ -119,10 +149,20 @@ export default function ConcertDetailScreen({ route, navigation }) {
     return (
       <SafeAreaView style={styles.container}>
         <View style={styles.center}>
-          <Text style={styles.errorText}>Concert details unavailable</Text>
-          <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
-            <Text style={styles.backButtonText}>Go Back</Text>
-          </TouchableOpacity>
+          <Text style={styles.errorText}>{fetchError || 'Concert details unavailable'}</Text>
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            <TouchableOpacity style={styles.backButton} onPress={() => navigation.goBack()}>
+              <Text style={styles.backButtonText}>Go Back</Text>
+            </TouchableOpacity>
+            {fetchError && (
+              <TouchableOpacity
+                style={[styles.backButton, { backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.gold }]}
+                onPress={() => { setLoading(true); fetchConcertDetail(); }}
+              >
+                <Text style={[styles.backButtonText, { color: COLORS.gold }]}>Retry</Text>
+              </TouchableOpacity>
+            )}
+          </View>
         </View>
       </SafeAreaView>
     );
@@ -130,18 +170,20 @@ export default function ConcertDetailScreen({ route, navigation }) {
 
   const posterUri = getConcertPoster(concert);
   const bandColor = getBandColor(concert.artist_name);
-  const categories = concert.ticketCategories || concert.ticket_categories || [
-    { name: 'VIP FRONT', price: 750000, description: 'Front stage area + Merch' },
-    { name: 'REGULAR TIER 1', price: 350000, description: 'General admission standing' },
-  ];
+  const categories =
+    (concert.ticketCategories?.length ? concert.ticketCategories : concert.ticket_categories) || [];
 
   const minPrice = categories.length
     ? Math.min(...categories.map(c => Number(c.price)))
-    : 350000;
+    : 0;
+  const maxSelectableQty = Math.min(10, selectedCategory?.available ?? 10);
+  const totalAmount = selectedCategory ? Number(selectedCategory.price) * quantity : minPrice;
+  const canBook =
+    Boolean(selectedCategory?.id || selectedCategory?.ticket_category_id) &&
+    (selectedCategory?.available === undefined || selectedCategory.available > 0);
 
   return (
-    <SafeAreaView style={styles.container}>
-      <StatusBar barStyle="light-content" />
+    <SafeAreaView style={styles.container} edges={['top', 'bottom']}>
 
       {/* Floating Back Navigation Bar */}
       <View style={styles.topNav}>
@@ -157,13 +199,13 @@ export default function ConcertDetailScreen({ route, navigation }) {
         <View style={styles.heroContainer}>
           <Image source={{ uri: posterUri }} style={styles.heroImage} resizeMode="cover" />
           <View style={styles.heroOverlay} />
-          
+
           <View style={styles.heroBadgeRow}>
             <Text style={[styles.artistTag, { color: bandColor.accent }]}>
               {concert.artist_name || 'LIVE CONCERT'}
             </Text>
           </View>
-          
+
           <Text style={styles.heroTitle}>{concert.title}</Text>
         </View>
 
@@ -202,30 +244,79 @@ export default function ConcertDetailScreen({ route, navigation }) {
           {/* ── Ticket Category Selection ── */}
           <View style={styles.section}>
             <Text style={styles.sectionHeader}>SELECT TICKET CATEGORY</Text>
-            {categories.map((cat, idx) => {
-              const isSelected = selectedCategory?.name === cat.name;
-              return (
-                <TouchableOpacity
-                  key={cat.name || idx}
-                  style={[styles.tierCard, isSelected && { borderColor: bandColor.accent, backgroundColor: COLORS.surface }]}
-                  onPress={() => setSelectedCategory(cat)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.tierHeader}>
-                    <Text style={styles.tierName}>{cat.name}</Text>
-                    <Text style={styles.tierPrice}>{formatCurrency(cat.price)}</Text>
-                  </View>
-                  {cat.description && (
-                    <Text style={styles.tierDesc}>{cat.description}</Text>
-                  )}
-                  {isSelected && (
-                    <View style={[styles.selectedCheck, { backgroundColor: bandColor.accent }]}>
-                      <Text style={styles.checkText}>✓ SELECTED</Text>
+            {categories.length === 0 ? (
+              <View style={styles.emptyCategoryBox}>
+                <Text style={styles.emptyCategoryText}>
+                  Ticket categories are not available yet for this concert.
+                </Text>
+              </View>
+            ) : (
+              <>
+                {categories.map((cat, idx) => {
+                  const isSelected = selectedCategory?.id
+                    ? selectedCategory.id === cat.id
+                    : selectedCategory?.name === cat.name;
+                  const isSoldOut = cat.available !== undefined && cat.available <= 0;
+                  return (
+                    <TouchableOpacity
+                      key={cat.id || cat.name || idx}
+                      style={[
+                        styles.tierCard,
+                        isSelected && { borderColor: bandColor.accent, backgroundColor: COLORS.surface },
+                        isSoldOut && { opacity: 0.45 },
+                      ]}
+                      onPress={() => handleSelectCategory(cat)}
+                      disabled={isSoldOut}
+                      activeOpacity={0.8}
+                    >
+                      <View style={styles.tierHeader}>
+                        <Text style={styles.tierName}>{cat.name}</Text>
+                        <Text style={styles.tierPrice}>{formatCurrency(cat.price)}</Text>
+                      </View>
+                      {cat.description && (
+                        <Text style={styles.tierDesc}>{cat.description}</Text>
+                      )}
+                      {cat.available !== undefined && (
+                        <Text style={styles.tierAvail}>
+                          {isSoldOut ? 'Sold Out' : `${cat.available} tickets available`}
+                        </Text>
+                      )}
+                      {isSelected && !isSoldOut && (
+                        <View style={[styles.selectedCheck, { backgroundColor: bandColor.accent }]}>
+                          <Text style={styles.checkText}>✓ SELECTED</Text>
+                        </View>
+                      )}
+                    </TouchableOpacity>
+                  );
+                })}
+
+                {selectedCategory && (
+                  <View style={styles.qtyCard}>
+                    <View>
+                      <Text style={styles.qtyLabel}>TICKET QUANTITY</Text>
+                      <Text style={styles.qtySub}>Max {maxSelectableQty} per order</Text>
                     </View>
-                  )}
-                </TouchableOpacity>
-              );
-            })}
+                    <View style={styles.qtyControls}>
+                      <TouchableOpacity
+                        style={[styles.qtyBtn, quantity <= 1 && styles.qtyBtnDisabled]}
+                        onPress={() => setQuantity(q => Math.max(1, q - 1))}
+                        disabled={quantity <= 1}
+                      >
+                        <Text style={styles.qtyBtnText}>−</Text>
+                      </TouchableOpacity>
+                      <Text style={styles.qtyValue}>{quantity}</Text>
+                      <TouchableOpacity
+                        style={[styles.qtyBtn, quantity >= maxSelectableQty && styles.qtyBtnDisabled]}
+                        onPress={() => setQuantity(q => Math.min(maxSelectableQty, q + 1))}
+                        disabled={quantity >= maxSelectableQty}
+                      >
+                        <Text style={styles.qtyBtnText}>+</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                )}
+              </>
+            )}
           </View>
         </View>
       </ScrollView>
@@ -233,16 +324,22 @@ export default function ConcertDetailScreen({ route, navigation }) {
       {/* ── Bottom Booking Bar ── */}
       <View style={styles.bottomBar}>
         <View style={styles.bottomPriceCol}>
-          <Text style={styles.bottomPriceLabel}>TOTAL PRICE</Text>
+          <Text style={styles.bottomPriceLabel}>
+            {selectedCategory ? `TOTAL (${quantity}x ${selectedCategory.name})` : 'TOTAL PRICE'}
+          </Text>
           <Text style={styles.bottomPriceVal}>
-            {formatCurrency(selectedCategory?.price || minPrice)}
+            {canBook ? formatCurrency(totalAmount) : 'Unavailable'}
           </Text>
         </View>
 
         <TouchableOpacity
-          style={[styles.bookBtn, { backgroundColor: bandColor.primary }, submitting && { opacity: 0.6 }]}
+          style={[
+            styles.bookBtn,
+            { backgroundColor: bandColor.primary },
+            (submitting || !canBook) && { opacity: 0.5 },
+          ]}
           onPress={handleCreateBooking}
-          disabled={submitting}
+          disabled={submitting || !canBook}
           activeOpacity={0.88}
         >
           {submitting ? (
@@ -419,6 +516,77 @@ const styles = StyleSheet.create({
   tierDesc: {
     color: COLORS.textMuted,
     fontSize: 12,
+  },
+  tierAvail: {
+    color: COLORS.textSecondary,
+    fontSize: 11,
+    marginTop: 6,
+    fontWeight: '600',
+  },
+  emptyCategoryBox: {
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 18,
+    alignItems: 'center',
+  },
+  emptyCategoryText: {
+    color: COLORS.textMuted,
+    fontSize: 13,
+    textAlign: 'center',
+  },
+  qtyCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.card,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    padding: 14,
+    marginTop: 4,
+  },
+  qtyLabel: {
+    color: COLORS.textPrimary,
+    fontSize: 12,
+    fontWeight: '800',
+    letterSpacing: 0.8,
+  },
+  qtySub: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    marginTop: 2,
+  },
+  qtyControls: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 12,
+  },
+  qtyBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: COLORS.surface,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  qtyBtnDisabled: {
+    opacity: 0.35,
+  },
+  qtyBtnText: {
+    color: COLORS.ivory,
+    fontSize: 18,
+    fontWeight: '700',
+  },
+  qtyValue: {
+    color: COLORS.gold,
+    fontSize: 16,
+    fontWeight: '900',
+    minWidth: 20,
+    textAlign: 'center',
   },
   selectedCheck: {
     alignSelf: 'flex-start',

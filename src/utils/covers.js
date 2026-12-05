@@ -1,3 +1,5 @@
+import { SERVER_BASE } from '../services/api';
+
 export const ARTIST_COVERS = {
   'Crayon Case': 'https://f4.bcbits.com/img/a3253599809_10.jpg',
   'Reality Club': 'https://encrypted-tbn0.gstatic.com/images?q=tbn:ANd9GcRwYfNnHtyWEVqP4fl087k7QOQJIexWOH9TX-k8i5fDqA&s',
@@ -26,12 +28,22 @@ export const CONCERT_BRANCH_COVERS = {
 
 const DEFAULT_POSTER = 'https://f4.bcbits.com/img/a3253599809_10.jpg';
 
+function resolvePosterUrl(value) {
+  if (!value || typeof value !== 'string') return null;
+  if (value.startsWith('http://') || value.startsWith('https://')) return value;
+  if (value.startsWith('/')) return `${SERVER_BASE}${value}`;
+  return `${SERVER_BASE}/uploads/posters/${value}`;
+}
+
 export function getConcertPoster(concert) {
   if (!concert) return DEFAULT_POSTER;
 
-  // 1) Explicit poster / image_url property
-  if (concert.poster_image && concert.poster_image.startsWith('http')) return concert.poster_image;
-  if (concert.image_url && concert.image_url.startsWith('http')) return concert.image_url;
+  // 1) Explicit poster / poster_image / image_url from backend
+  const backendPoster =
+    resolvePosterUrl(concert.poster) ||
+    resolvePosterUrl(concert.poster_image) ||
+    resolvePosterUrl(concert.image_url);
+  if (backendPoster) return backendPoster;
 
   // 2) Branch slug override
   if (concert.slug && CONCERT_BRANCH_COVERS[concert.slug]) {

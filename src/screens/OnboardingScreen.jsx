@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, SafeAreaView } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../utils/theme';
 
 const SLIDES = [
@@ -23,37 +24,39 @@ export default function OnboardingScreen({ navigation }) {
 
   return (
     <SafeAreaView style={styles.container}>
-      {/* Header Skip Button */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.skipBtn} onPress={() => navigation.navigate('Login')}>
-          <Text style={styles.skipText}>Skip →</Text>
-        </TouchableOpacity>
-      </View>
-
-      <View style={styles.content}>
-        <View style={styles.iconCircle}>
-          <Text style={{ fontSize: 48 }}>🎵</Text>
-        </View>
-        <Text style={styles.title}>{current.title}</Text>
-        <Text style={styles.subtitle}>{current.subtitle}</Text>
-      </View>
-
-      <View style={styles.footer}>
-        <View style={styles.dots}>
-          {SLIDES.map((_, i) => (
-            <TouchableOpacity
-              key={i}
-              onPress={() => setIndex(i)}
-              hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
-            >
-              <View style={[styles.dot, i === index && styles.activeDot]} />
-            </TouchableOpacity>
-          ))}
+      <View style={styles.inner}>
+        {/* Header Skip Button */}
+        <View style={styles.header}>
+          <TouchableOpacity style={styles.skipBtn} onPress={() => navigation.navigate('Login')}>
+            <Text style={styles.skipText}>Skip →</Text>
+          </TouchableOpacity>
         </View>
 
-        <TouchableOpacity style={styles.button} onPress={handleNext}>
-          <Text style={styles.buttonText}>{index === SLIDES.length - 1 ? 'Get Started' : 'Next'}</Text>
-        </TouchableOpacity>
+        <View style={styles.content}>
+          <View style={styles.iconCircle}>
+            <Text style={{ fontSize: 48 }}>🎵</Text>
+          </View>
+          <Text style={styles.title}>{current.title}</Text>
+          <Text style={styles.subtitle}>{current.subtitle}</Text>
+        </View>
+
+        <View style={styles.footer}>
+          <View style={styles.dots}>
+            {SLIDES.map((_, i) => (
+              <TouchableOpacity
+                key={i}
+                onPress={() => setIndex(i)}
+                hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+              >
+                <View style={[styles.dot, i === index && styles.activeDot]} />
+              </TouchableOpacity>
+            ))}
+          </View>
+
+          <TouchableOpacity style={styles.button} onPress={handleNext}>
+            <Text style={styles.buttonText}>{index === SLIDES.length - 1 ? 'Get Started' : 'Next'}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
     </SafeAreaView>
   );
@@ -63,6 +66,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     backgroundColor: COLORS.background,
+  },
+  inner: {
+    flex: 1,
     justifyContent: 'space-between',
     padding: 24,
   },

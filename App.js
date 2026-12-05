@@ -1,6 +1,9 @@
 import React from 'react';
+import { View, ActivityIndicator } from 'react-native';
 import { NavigationContainer } from '@react-navigation/native';
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { StatusBar } from 'expo-status-bar';
 import { AuthProvider, useAuth } from './src/context/AuthContext';
 
 import OnboardingScreen from './src/screens/OnboardingScreen';
@@ -14,9 +17,12 @@ const Stack = createNativeStackNavigator();
 function AppNavigator() {
   const { isLoggedIn, isLoading } = useAuth();
 
-  // Show nothing while loading auth state
   if (isLoading) {
-    return null;
+    return (
+      <View style={{ flex: 1, backgroundColor: '#0D1117', alignItems: 'center', justifyContent: 'center' }}>
+        <ActivityIndicator size="large" color="#2D6F73" />
+      </View>
+    );
   }
 
   return (
@@ -38,8 +44,8 @@ function AppNavigator() {
         // Main App Stack with Tabs
         <>
           <Stack.Screen name="Main" component={MainTabs} />
-          <Stack.Screen 
-            name="ConcertDetail" 
+          <Stack.Screen
+            name="ConcertDetail"
             component={ConcertDetailScreen}
             options={{ animation: 'slide_from_right' }}
           />
@@ -51,10 +57,13 @@ function AppNavigator() {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <NavigationContainer>
-        <AppNavigator />
-      </NavigationContainer>
-    </AuthProvider>
+    <SafeAreaProvider>
+      <StatusBar style="light" />
+      <AuthProvider>
+        <NavigationContainer>
+          <AppNavigator />
+        </NavigationContainer>
+      </AuthProvider>
+    </SafeAreaProvider>
   );
 }

@@ -1,51 +1,120 @@
-import React, { useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, SafeAreaView,
+  View, Text, StyleSheet, FlatList, AppState, Platform,
   TouchableOpacity, ActivityIndicator, RefreshControl, Modal,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+import { useFocusEffect } from '@react-navigation/native';
 import QRCode from 'react-native-qrcode-svg';
 import { bookingService } from '../services/bookingService';
 import { COLORS } from '../utils/theme';
+import { showAlert, openExternalUrl } from '../utils/format';
 import DigitalTicketPass from '../components/DigitalTicketPass';
 
 export default function MyTicketsScreen({ navigation }) {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
+  const [payingId, setPayingId] = useState(null);
 
   // QR Modal State
   const [activeQR, setActiveQR] = useState(null);
 
-  useEffect(() => {
-    fetchBookings();
-  }, []);
-
-  const fetchBookings = async () => {
+  const fetchBookings = useCallback(async () => {
     try {
-      const response = await bookingService.getMyBookings();
+      setFetchError(null);
+      const response = await bookingService.getMyBookings({ limit: 50 });
       const list = response.data?.data || response.data || [];
       setBookings(list);
     } catch (error) {
       console.error('Error fetching bookings:', error);
+      setFetchError(error.response?.data?.message || error.message || 'Unable to load your passes.');
     } finally {
       setLoading(false);
       setRefreshing(false);
     }
+  }, []);
+
+  useFocusEffect(
+    useCallback(() => {
+      fetchBookings();
+    }, [fetchBookings])
+  );
+
+  // Refresh when returning from Midtrans payment browser
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') {
+        fetchBookings();
+      }
+    });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const onFocus = () => fetchBookings();
+      window.addEventListener('focus', onFocus);
+      return () => {
+        sub.remove();
+        window.removeEventListener('focus', onFocus);
+      };
+    }
+    return () => sub.remove();
+  }, [fetchBookings]);
+
+  const handlePayNow = async (ticket) => {
+    setPayingId(ticket.id);
+    try {
+      const res = await bookingService.createGatewayPayment(ticket.id);
+      const redirectUrl = res.data?.data?.snap_redirect_url;
+      if (redirectUrl) {
+        await openExternalUrl(redirectUrl);
+      } else {
+        showAlert('Payment', 'Payment link unavailable.');
+      }
+    } catch (err) {
+      const msg = err.response?.data?.message || err.message || 'Gagal membuka payment gateway.';
+      showAlert('Payment Gateway', msg);
+    } finally {
+      setPayingId(null);
+    }
   };
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* Header */}
       <View style={styles.header}>
-        <Text style={styles.title}>Digital Passes</Text>
-        <Text style={styles.subtitle}>
-          {bookings.length} active entry ticket{bookings.length !== 1 ? 's' : ''}
-        </Text>
+        <View style={styles.headerRow}>
+          <View>
+            <Text style={styles.title}>Digital Passes</Text>
+            <Text style={styles.subtitle}>
+              {bookings.length} booking{bookings.length !== 1 ? 's' : ''}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={styles.refreshBtn}
+            onPress={() => { setRefreshing(true); fetchBookings(); }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.refreshBtnText}>{refreshing ? 'Syncing...' : '↻ Sync'}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
 
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      ) : fetchError ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyIcon}>📡</Text>
+          <Text style={styles.emptyTitle}>Connection Error</Text>
+          <Text style={styles.emptySub}>{fetchError}</Text>
+          <TouchableOpacity
+            style={styles.browseBtn}
+            onPress={() => { setLoading(true); fetchBookings(); }}
+            activeOpacity={0.8}
+          >
+            <Text style={styles.browseBtnText}>Retry</Text>
+          </TouchableOpacity>
         </View>
       ) : bookings.length === 0 ? (
         <View style={styles.emptyContainer}>
@@ -69,6 +138,8 @@ export default function MyTicketsScreen({ navigation }) {
           renderItem={({ item }) => (
             <DigitalTicketPass
               ticket={item}
+              paying={payingId === item.id}
+              onPressPay={handlePayNow}
               onPressQR={(code) => setActiveQR({ code, ticket: item })}
             />
           )}
@@ -142,6 +213,24 @@ const styles = StyleSheet.create({
     paddingBottom: 14,
     borderBottomWidth: 1,
     borderBottomColor: COLORS.border,
+  },
+  headerRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  refreshBtn: {
+    backgroundColor: COLORS.card,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 10,
+  },
+  refreshBtnText: {
+    color: COLORS.gold,
+    fontSize: 12,
+    fontWeight: '700',
   },
   title: {
     color: COLORS.textPrimary,

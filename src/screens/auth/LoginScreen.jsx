@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform,
   ActivityIndicator, ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/theme';
+import { showAlert } from '../../utils/format';
 
 export default function LoginScreen({ navigation }) {
   const { login, register } = useAuth();
@@ -16,9 +18,7 @@ export default function LoginScreen({ navigation }) {
 
   const handleLogin = async () => {
     if (!email || !password) {
-      const msg = 'Silakan isi email dan password Anda.';
-      if (Platform.OS === 'web') window.alert(msg);
-      else Alert.alert('Error', msg);
+      showAlert('Error', 'Silakan isi email dan password Anda.');
       return;
     }
     setLoading(true);
@@ -26,8 +26,7 @@ export default function LoginScreen({ navigation }) {
       await login(email.trim().toLowerCase(), password);
     } catch (err) {
       const msg = err.response?.data?.message || err.message || 'Login gagal. Periksa kembali email & password.';
-      if (Platform.OS === 'web') window.alert(`Login Gagal: ${msg}`);
-      else Alert.alert('Login Gagal', msg);
+      showAlert('Login Gagal', msg);
     } finally {
       setLoading(false);
     }
@@ -44,13 +43,16 @@ export default function LoginScreen({ navigation }) {
     try {
       await login(demoEmail, demoPassword);
     } catch (err) {
-      // If login fails (user does not exist in DB), auto-create demo user
+      // Only auto-register if backend rejected credentials (not on network failure)
+      if (!err.response) {
+        showAlert('Demo Sign In', err.message || 'Tidak dapat terhubung ke server backend.');
+        return;
+      }
       try {
         await register(demoName, demoEmail, demoPassword);
       } catch (regErr) {
-        const msg = regErr.response?.data?.message || err.response?.data?.message || 'Login demo gagal.';
-        if (Platform.OS === 'web') window.alert(msg);
-        else Alert.alert('Demo Sign In', msg);
+        const msg = regErr.response?.data?.message || err.response?.data?.message || regErr.message || 'Login demo gagal.';
+        showAlert('Demo Sign In', msg);
       }
     } finally {
       setLoading(false);

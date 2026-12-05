@@ -1,52 +1,57 @@
 import React from 'react';
-import { View, Text, StyleSheet, TouchableOpacity, Image } from 'react-native';
+import { View, Text, StyleSheet, TouchableOpacity, Image, ActivityIndicator } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
 import { COLORS, getBandColor } from '../utils/theme';
 import { getConcertPoster } from '../utils/covers';
+import { formatCurrency, formatDateShort } from '../utils/format';
 
-function formatCurrency(amount) {
-  if (!amount) return 'IDR 0';
-  return new Intl.NumberFormat('id-ID', {
-    style: 'currency',
-    currency: 'IDR',
-    maximumFractionDigits: 0,
-  }).format(amount);
-}
-
-function formatDate(dateStr) {
-  if (!dateStr) return 'TBA';
-  const d = new Date(dateStr);
-  return d.toLocaleDateString('en-US', {
-    weekday: 'short',
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
-
-export default function DigitalTicketPass({ ticket, onPressQR }) {
+export default function DigitalTicketPass({ ticket, onPressQR, onPressPay, paying }) {
   if (!ticket) return null;
 
   const concert = ticket.concert || {};
   const bandColor = getBandColor(concert.artist_name);
   const posterUri = getConcertPoster(concert);
-  const qrCodeValue = ticket.ticket_code || ticket.booking_code || `STAGECASE-${ticket.id}`;
-  const status = (ticket.status || 'CONFIRMED').toUpperCase();
+  const qrCodeValue =
+    ticket.details?.[0]?.qr_code_data ||
+    ticket.ticket_code ||
+    ticket.booking_code ||
+    `STAGECASE-${ticket.id}`;
+  const status = (ticket.status || 'WAITING_PAYMENT').toUpperCase();
 
   const isConfirmed = status === 'CONFIRMED' || status === 'PAID';
+  const isPayable = status === 'WAITING_PAYMENT' || status === 'PENDING' || status === 'REJECTED';
+  const isInactive = status === 'CANCELLED' || status === 'EXPIRED';
+
+  const categoryNames = (ticket.details || [])
+    .map(d => d.ticketCategory?.name)
+    .filter(Boolean);
+  const categoryLabel = categoryNames.length
+    ? [...new Set(categoryNames)].join(', ')
+    : ticket.category_name || ticket.ticket_category?.name || 'REGULAR';
+
+  const totalQty = ticket.details?.length
+    ? ticket.details.reduce((sum, d) => sum + (Number(d.quantity) || 1), 0)
+    : ticket.quantity || 1;
+
+  const statusBadgeStyle = isConfirmed
+    ? styles.statusConfirmed
+    : isInactive || status === 'REJECTED'
+      ? styles.statusDanger
+      : styles.statusPending;
+
+  const CardWrapper = isConfirmed ? TouchableOpacity : View;
+  const wrapperProps = isConfirmed
+    ? { onPress: () => onPressQR && onPressQR(qrCodeValue), activeOpacity: 0.92 }
+    : {};
 
   return (
-    <TouchableOpacity
-      style={styles.card}
-      onPress={() => onPressQR && onPressQR(qrCodeValue)}
-      activeOpacity={0.92}
-    >
+    <CardWrapper style={styles.card} {...wrapperProps}>
       {/* ── Top Header Banner ── */}
       <View style={[styles.headerBanner, { backgroundColor: bandColor.primary }]}>
         <View style={styles.headerRow}>
           <Text style={styles.brandText}>STAGECASE PASS</Text>
-          <View style={[styles.statusBadge, isConfirmed ? styles.statusConfirmed : styles.statusPending]}>
-            <Text style={styles.statusText}>{status}</Text>
+          <View style={[styles.statusBadge, statusBadgeStyle]}>
+            <Text style={styles.statusText}>{status.replace(/_/g, ' ')}</Text>
           </View>
         </View>
       </View>
@@ -63,7 +68,7 @@ export default function DigitalTicketPass({ ticket, onPressQR }) {
               {concert.title || 'Concert Ticket'}
             </Text>
             <Text style={styles.metaText} numberOfLines={1}>
-              📅 {formatDate(concert.date)}
+              📅 {formatDateShort(concert.date)}
             </Text>
             <Text style={styles.metaText} numberOfLines={1}>
               📍 {concert.venue?.name || 'Venue TBA'}
@@ -82,38 +87,65 @@ export default function DigitalTicketPass({ ticket, onPressQR }) {
         <View style={styles.infoRow}>
           <View style={styles.infoCol}>
             <Text style={styles.infoLabel}>CATEGORY</Text>
-            <Text style={styles.infoValGold}>
-              {ticket.details?.[0]?.ticketCategory?.name || ticket.category_name || ticket.ticket_category?.name || 'REGULAR'}
-            </Text>
+            <Text style={styles.infoValGold}>{categoryLabel}</Text>
           </View>
 
           <View style={styles.infoCol}>
             <Text style={styles.infoLabel}>SEAT / QTY</Text>
             <Text style={styles.infoVal}>
-              {ticket.seat_number || `${ticket.details?.length || ticket.quantity || 1} Ticket(s)`}
+              {ticket.seat_number || `${totalQty} Ticket(s)`}
             </Text>
           </View>
 
           <View style={styles.infoColRight}>
             <Text style={styles.infoLabel}>TOTAL</Text>
             <Text style={styles.infoVal}>
-              {formatCurrency(ticket.total_price || ticket.price)}
+              {formatCurrency(ticket.total_price ?? ticket.price)}
             </Text>
           </View>
         </View>
 
-        {/* ── QR Section ── */}
-        <View style={styles.qrSection}>
-          <View style={styles.qrBg}>
-            <QRCode value={qrCodeValue} size={64} backgroundColor="#FFFFFF" color="#000000" />
+        {/* ── QR / Payment Action Section ── */}
+        {isConfirmed ? (
+          <View style={styles.qrSection}>
+            <View style={styles.qrBg}>
+              <QRCode value={qrCodeValue} size={64} backgroundColor="#FFFFFF" color="#000000" />
+            </View>
+            <View style={styles.qrInfo}>
+              <Text style={styles.qrCodeText}>{ticket.booking_code || qrCodeValue}</Text>
+              <Text style={styles.tapToEnlarge}>🔍 Tap anywhere on pass to view full QR</Text>
+            </View>
           </View>
-          <View style={styles.qrInfo}>
-            <Text style={styles.qrCodeText}>{qrCodeValue}</Text>
-            <Text style={styles.tapToEnlarge}>🔍 Tap anywhere on pass to view full QR</Text>
+        ) : (
+          <View style={styles.pendingSection}>
+            <View style={styles.pendingInfo}>
+              <Text style={styles.qrCodeText}>{ticket.booking_code || `BOOKING-${ticket.id}`}</Text>
+              <Text style={styles.pendingSubtext}>
+                {isPayable
+                  ? 'Complete payment to unlock your official entry QR.'
+                  : status === 'PAYMENT_REVIEW'
+                    ? 'Payment proof is under admin review.'
+                    : 'This booking is no longer active.'}
+              </Text>
+            </View>
+            {isPayable && onPressPay && (
+              <TouchableOpacity
+                style={[styles.payNowBtn, paying && { opacity: 0.6 }]}
+                onPress={() => onPressPay(ticket)}
+                disabled={paying}
+                activeOpacity={0.85}
+              >
+                {paying ? (
+                  <ActivityIndicator color={COLORS.ivory} size="small" />
+                ) : (
+                  <Text style={styles.payNowText}>Pay Now →</Text>
+                )}
+              </TouchableOpacity>
+            )}
           </View>
-        </View>
+        )}
       </View>
-    </TouchableOpacity>
+    </CardWrapper>
   );
 }
 
@@ -160,6 +192,11 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(210, 153, 34, 0.25)',
     borderWidth: 1,
     borderColor: COLORS.warning,
+  },
+  statusDanger: {
+    backgroundColor: 'rgba(248, 81, 73, 0.25)',
+    borderWidth: 1,
+    borderColor: COLORS.error,
   },
   statusText: {
     color: COLORS.ivory,
@@ -291,5 +328,39 @@ const styles = StyleSheet.create({
     color: COLORS.gold,
     fontSize: 10,
     fontWeight: '700',
+  },
+  pendingSection: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    backgroundColor: COLORS.surface,
+    padding: 12,
+    borderRadius: 12,
+    gap: 12,
+    borderWidth: 1,
+    borderColor: COLORS.border,
+  },
+  pendingInfo: {
+    flex: 1,
+  },
+  pendingSubtext: {
+    color: COLORS.textMuted,
+    fontSize: 11,
+    lineHeight: 15,
+  },
+  payNowBtn: {
+    backgroundColor: COLORS.primary,
+    borderWidth: 1,
+    borderColor: COLORS.gold,
+    paddingHorizontal: 14,
+    paddingVertical: 9,
+    borderRadius: 10,
+    minWidth: 96,
+    alignItems: 'center',
+  },
+  payNowText: {
+    color: COLORS.ivory,
+    fontSize: 11,
+    fontWeight: '800',
   },
 });

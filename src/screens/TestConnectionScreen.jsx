@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ScrollView, SafeAreaView } from 'react-native';
+import { View, Text, TouchableOpacity, StyleSheet, ScrollView } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { COLORS } from '../utils/theme';
 import api, { API_BASE } from '../services/api';
 
@@ -22,13 +23,13 @@ export default function TestConnectionScreen() {
   const testBackendConnection = async () => {
     setLoading(true);
     clearResults();
-    
+
     addResult('Config', 'info', `API Base: ${API_BASE}`);
 
     try {
-      // Test 1: Ping backend
+      // Test 1: Ping backend health endpoint
       addResult('Ping', 'loading', 'Testing backend connection...');
-      const pingResponse = await api.get('/');
+      const pingResponse = await api.get('/health');
       addResult('Ping', 'success', 'Backend is reachable', pingResponse.data);
     } catch (error) {
       addResult('Ping', 'error', error.message, {
@@ -82,13 +83,13 @@ export default function TestConnectionScreen() {
     clearResults();
 
     addResult('Real Login', 'info', 'Attempting login with credentials...');
-    
+
     try {
       const response = await api.post('/auth/login', {
         email: 'user@example.com',  // Ganti dengan email yang ada di database
         password: 'password123'      // Ganti dengan password yang benar
       });
-      
+
       addResult('Real Login', 'success', 'Login successful!', {
         token: response.data.data?.token?.substring(0, 20) + '...',
         user: response.data.data?.user
@@ -110,8 +111,8 @@ export default function TestConnectionScreen() {
         <Text style={styles.subtitle}>Debug backend connection</Text>
 
         <View style={styles.buttonRow}>
-          <TouchableOpacity 
-            style={[styles.button, loading && styles.buttonDisabled]} 
+          <TouchableOpacity
+            style={[styles.button, loading && styles.buttonDisabled]}
             onPress={testBackendConnection}
             disabled={loading}
           >
@@ -120,8 +121,8 @@ export default function TestConnectionScreen() {
             </Text>
           </TouchableOpacity>
 
-          <TouchableOpacity 
-            style={[styles.button, styles.buttonSecondary, loading && styles.buttonDisabled]} 
+          <TouchableOpacity
+            style={[styles.button, styles.buttonSecondary, loading && styles.buttonDisabled]}
             onPress={testLoginWithRealCredentials}
             disabled={loading}
           >
@@ -129,8 +130,8 @@ export default function TestConnectionScreen() {
           </TouchableOpacity>
         </View>
 
-        <TouchableOpacity 
-          style={styles.clearButton} 
+        <TouchableOpacity
+          style={styles.clearButton}
           onPress={clearResults}
         >
           <Text style={styles.clearButtonText}>Clear Results</Text>
@@ -150,9 +151,9 @@ export default function TestConnectionScreen() {
               ]}>
                 <View style={styles.resultHeader}>
                   <Text style={styles.resultIcon}>
-                    {result.status === 'success' ? '✅' : 
-                     result.status === 'error' ? '❌' : 
-                     result.status === 'loading' ? '⏳' : 'ℹ️'}
+                    {result.status === 'success' ? '✅' :
+                      result.status === 'error' ? '❌' :
+                        result.status === 'loading' ? '⏳' : 'ℹ️'}
                   </Text>
                   <View style={styles.resultHeaderText}>
                     <Text style={styles.resultTest}>{result.test}</Text>

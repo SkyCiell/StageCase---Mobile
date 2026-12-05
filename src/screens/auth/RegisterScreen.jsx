@@ -1,11 +1,13 @@
 import React, { useState } from 'react';
 import {
   View, Text, TextInput, TouchableOpacity, StyleSheet,
-  SafeAreaView, KeyboardAvoidingView, Platform, Alert,
+  KeyboardAvoidingView, Platform,
   ActivityIndicator, ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { useAuth } from '../../context/AuthContext';
 import { COLORS } from '../../utils/theme';
+import { showAlert } from '../../utils/format';
 
 export default function RegisterScreen({ navigation }) {
   const { register } = useAuth();
@@ -15,14 +17,6 @@ export default function RegisterScreen({ navigation }) {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  const showAlert = (title, message) => {
-    if (Platform.OS === 'web') {
-      window.alert(`${title}: ${message}`);
-    } else {
-      Alert.alert(title, message);
-    }
-  };
-
   const handleRegister = async () => {
     if (!name || !email || !password) return showAlert('Error', 'Semua field wajib diisi.');
     if (password.length < 8) return showAlert('Error', 'Password minimal 8 karakter.');
@@ -30,7 +24,7 @@ export default function RegisterScreen({ navigation }) {
     try {
       await register(name.trim(), email.trim().toLowerCase(), password);
     } catch (err) {
-      const msg = err.response?.data?.message || 'Registrasi gagal. Coba lagi.';
+      const msg = err.response?.data?.message || err.message || 'Registrasi gagal. Coba lagi.';
       showAlert('Gagal', msg);
     } finally {
       setLoading(false);

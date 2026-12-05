@@ -2,7 +2,7 @@ import api from './api';
 
 export const bookingService = {
   // Get user's bookings
-  getMyBookings: () => api.get('/bookings/my'),
+  getMyBookings: (params) => api.get('/bookings/my', { params }),
 
   // Get booking by ID
   getBookingById: (id) => api.get(`/bookings/${id}`),
@@ -10,6 +10,6 @@ export const bookingService = {
   // Create new booking
   createBooking: (data) => api.post('/bookings', data),
 
-  // Cancel booking
-  cancelBooking: (id) => api.delete(`/bookings/${id}`),
+  // Initialize Midtrans payment gateway
+  createGatewayPayment: (bookingId) => api.post(`/payments/${bookingId}/gateway`),
 };

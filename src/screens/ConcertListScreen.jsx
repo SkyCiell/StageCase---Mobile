@@ -1,8 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import {
   View, Text, StyleSheet, FlatList, TouchableOpacity,
-  SafeAreaView, ActivityIndicator, RefreshControl, TextInput, ScrollView,
+  ActivityIndicator, RefreshControl, TextInput, ScrollView,
 } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
 import { concertService } from '../services/concertService';
 import { COLORS } from '../utils/theme';
 import ConcertCard from '../components/ConcertCard';
@@ -13,27 +14,33 @@ export default function ConcertListScreen({ navigation, route }) {
   const [concerts, setConcerts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [fetchError, setFetchError] = useState(null);
   const [searchQuery, setSearchQuery] = useState(route.params?.search || '');
-  const [selectedCategory, setSelectedCategory] = useState(route.params?.search || 'All');
+  const [selectedCategory, setSelectedCategory] = useState(route.params?.category || 'All');
 
   useEffect(() => {
     fetchConcerts();
   }, []);
 
   useEffect(() => {
+    if (route.params?.category !== undefined) {
+      setSelectedCategory(route.params.category || 'All');
+      setSearchQuery('');
+    }
     if (route.params?.search !== undefined) {
       setSearchQuery(route.params.search);
-      setSelectedCategory(route.params.search || 'All');
     }
-  }, [route.params?.search]);
+  }, [route.params?.category, route.params?.search]);
 
   const fetchConcerts = async () => {
     try {
-      const response = await concertService.getConcerts();
+      setFetchError(null);
+      const response = await concertService.getConcerts({ limit: 50 });
       const list = response.data?.data || response.data || [];
       setConcerts(list);
     } catch (error) {
       console.error('Error fetching concerts:', error);
+      setFetchError(error.response?.data?.message || error.message || 'Unable to load concerts.');
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -57,7 +64,7 @@ export default function ConcertListScreen({ navigation, route }) {
   });
 
   return (
-    <SafeAreaView style={styles.container}>
+    <SafeAreaView style={styles.container} edges={['top']}>
       {/* ── Header ── */}
       <View style={styles.header}>
         <Text style={styles.title}>Live Concerts</Text>
@@ -106,6 +113,18 @@ export default function ConcertListScreen({ navigation, route }) {
       {loading ? (
         <View style={styles.center}>
           <ActivityIndicator size="large" color={COLORS.primary} />
+        </View>
+      ) : fetchError ? (
+        <View style={styles.emptyContainer}>
+          <Text style={styles.emptyIcon}>📡</Text>
+          <Text style={styles.emptyTitle}>Connection Error</Text>
+          <Text style={styles.emptyText}>{fetchError}</Text>
+          <TouchableOpacity
+            style={styles.resetBtn}
+            onPress={() => { setLoading(true); fetchConcerts(); }}
+          >
+            <Text style={styles.resetText}>Retry</Text>
+          </TouchableOpacity>
         </View>
       ) : filteredConcerts.length === 0 ? (
         <View style={styles.emptyContainer}>
